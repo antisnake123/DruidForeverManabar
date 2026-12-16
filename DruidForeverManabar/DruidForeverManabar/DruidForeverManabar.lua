@@ -1,13 +1,17 @@
 local MANA_POWER_TYPE = (Enum and Enum.PowerType and Enum.PowerType.Mana) or 0
+local RAGE_POWER_TYPE = (Enum and Enum.PowerType and Enum.PowerType.Rage) or 1
+local ENERGY_POWER_TYPE = (Enum and Enum.PowerType and Enum.PowerType.Energy) or 3
 local FIVE_SECOND_RULE = 5.0
 local FSR_UPDATE_INTERVAL = 0.05
 
--- Bear and Dire Bear share form ID 5.
+-- WoW Forever uses form ID 8 for bear (DRUID_BEAR_FORM in Blizzard's Camelot
+-- constants); other clients use 5.
 local TRACKED_FORMS = {
     [1] = true, -- Cat Form
     [3] = true, -- Travel Form
     [4] = true, -- Aquatic Form
-    [5] = true, -- Bear / Dire Bear Form
+    [5] = true, -- Bear Form (other clients)
+    [8] = true, -- Bear / Dire Bear Form (WoW Forever)
 }
 
 DruidForeverManabarDB = DruidForeverManabarDB or {}
@@ -118,6 +122,23 @@ end
 
 local function IsTrackedForm(formID)
     return formID ~= nil and TRACKED_FORMS[formID] == true
+end
+
+-- Recasting the current form (powershifting, e.g. "/cast !Cat Form") can leave
+-- GetShapeshiftFormID() returning nil while the player is still in form. A druid's
+-- primary power is only Energy in Cat Form and only Rage in Bear Form, so use it
+-- to recognise those forms when the form ID is missing.
+local function IsInTrackedForm()
+    local formID = GetShapeshiftFormID()
+    if formID ~= nil then
+        return IsTrackedForm(formID)
+    end
+
+    local powerType = UnitPowerType("player")
+    if powerType == nil or IsSecretValue(powerType) then
+        return false
+    end
+    return powerType == ENERGY_POWER_TYPE or powerType == RAGE_POWER_TYPE
 end
 
 local function GetPlayerResourceBar()
@@ -341,8 +362,7 @@ local function SpellSpendsMana(spellID)
 end
 
 local function UpdateFormState()
-    local formID = GetShapeshiftFormID()
-    local tracked = isDruid and IsTrackedForm(formID)
+    local tracked = isDruid and IsInTrackedForm()
     local shouldShow = isDruid and (tracked or db.showOutsideForms)
 
     if shouldShow then
@@ -700,7 +720,7 @@ local function PrintDebugInfo()
 
     print("|cff55ff55DruidForeverManabar debug|r")
     print("Client:", tostring(version), "build", tostring(build), "TOC", tostring(tocVersion))
-    print("Form ID:", tostring(formID), "tracked:", tostring(IsTrackedForm(formID)))
+    print("Form ID:", tostring(formID), "tracked:", tostring(IsInTrackedForm()))
     print("Primary power:", tostring(powerID), tostring(powerToken))
     local resourceBar = GetPlayerResourceBar()
     print("Snap target:", resourceBar and (resourceBar.GetDebugName and resourceBar:GetDebugName() or tostring(resourceBar)) or "fallback PlayerFrame offset")
